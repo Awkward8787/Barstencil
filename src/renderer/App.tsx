@@ -146,8 +146,11 @@ export function App() {
       </a>
       <header className="top">
         <div className="brand">
-          <strong>BARSTENCIL</strong>
-          <span>Songwriting desk</span>
+          <img className="brand-mark" src="./favicon.svg" alt="" width={32} height={32} />
+          <div className="brand-copy">
+            <strong>BARSTENCIL</strong>
+            <span>Songwriting desk</span>
+          </div>
         </div>
         <p className="muted grow" role="status">
           {status}
