@@ -1,11 +1,10 @@
 import { lintLyrics } from "./antiGeneric";
 import { getArtist } from "./artists";
-import { getTheme, imageChunks, themeHits } from "./themes";
+import { getTheme, themeHits } from "./themes";
 import { getStructure } from "./structure";
-import { syllableTarget } from "./flow";
 import { analyzeHook } from "./hook";
-import { KENDRICK_BREAKS, KENDRICK_END_BY_BAR, KENDRICK_INTERNAL_A, KENDRICK_INTERNAL_B, RHYME_FAMILIES } from "./lexicon";
-import { countSyllables } from "./phonetics";
+import { KENDRICK_BREAKS, KENDRICK_END_BY_BAR, RHYME_FAMILIES } from "./lexicon";
+import { buildScaffold } from "./scaffold";
 import { average, buildRhymeDiagram, endSchemeRunLengths } from "./rhyme";
 import { bassNote, hatNote } from "./production";
 import type {
@@ -19,7 +18,6 @@ import type {
   SongTemplate,
   Voice,
 } from "./types";
-import type { ImageChunk } from "./themes";
 import { editSectionBars } from "./structure";
 
 export interface ConfidenceParts {
@@ -106,46 +104,20 @@ function voiceFor(artist: ArtistProfile, role: SongSection["role"], bar: number)
   return "lead";
 }
 
-function fillBudget(budget: number, chunks: ImageChunk[], rng: () => number): string {
-  const parts: string[] = [];
-  let left = budget;
-  let guard = 0;
-  while (left > 0 && guard < 24) {
-    guard += 1;
-    const options = chunks.filter((chunk) => chunk.syllables <= left);
-    if (options.length === 0) {
-      parts.push("brick");
-      left -= 1;
-      continue;
-    }
-    const choice = options[Math.floor(rng() * options.length)];
-    if (!choice) break;
-    parts.push(choice.text);
-    left -= choice.syllables;
-  }
-  return parts.join(" ");
-}
-
-function simpleLine(artist: ArtistProfile, themeId: string, flow: FlowPatternId, bar: number, rng: () => number): string {
+function endWordFor(artist: ArtistProfile, flow: FlowPatternId, bar: number): string {
   const families = artist.minRhymeSyllables >= 3 ? RHYME_FAMILIES[4] : flow === "staccato" ? RHYME_FAMILIES[1] : RHYME_FAMILIES[2];
   const group = families[Math.floor((bar - 1) / 2) % families.length] ?? families[0];
-  if (!group || !group[0]) return "receipt on the table";
-  const end = group[(bar - 1) % group.length] ?? group[0];
-  const chunks = imageChunks(themeId);
-  const body = fillBudget(Math.max(0, syllableTarget(flow) - countSyllables(end)), chunks, rng);
-  return `receipt ${body} ${end}`.replace(/\s+/g, " ").trim();
+  return group?.[(bar - 1) % group.length] ?? group?.[0] ?? "garden";
 }
 
-function kendrickLine(bar: number): { text: string; monologue: boolean } {
+function kendrickLine(artistId: string, bar: number): { text: string; monologue: boolean } {
   const broken = KENDRICK_BREAKS[bar];
   if (broken) return broken;
   const end = KENDRICK_END_BY_BAR[bar] ?? "fatality";
-  const first = KENDRICK_INTERNAL_A[(bar - 1) % KENDRICK_INTERNAL_A.length] ?? "ability";
-  const second = KENDRICK_INTERNAL_B[(bar - 1) % KENDRICK_INTERNAL_B.length] ?? "dedication";
-  return { text: `${first}, ${second}, ${end}`, monologue: false };
+  return { text: buildScaffold({ artistId, role: "verse", bar, endWord: end }), monologue: false };
 }
 
-function generateLines(artist: ArtistProfile, section: SongSection, themeId: string, rng: () => number): LyricLine[] {
+function generateLines(artist: ArtistProfile, section: SongSection): LyricLine[] {
   const anchor = artist.multiScheme && artist.breakPattern && section.role === "verse" && section.bars >= 16;
   const lines: LyricLine[] = [];
   for (let bar = 1; bar <= section.bars; bar += 1) {
@@ -154,11 +126,16 @@ function generateLines(artist: ArtistProfile, section: SongSection, themeId: str
     let monologue = false;
     if (section.role !== "hook" && section.role !== "chorus") {
       if (anchor) {
-        const built = kendrickLine(bar);
+        const built = kendrickLine(artist.id, bar);
         text = built.text;
         monologue = built.monologue && artist.monologue;
       } else {
-        text = simpleLine(artist, themeId, motion.flow, bar, rng);
+        text = buildScaffold({
+          artistId: artist.id,
+          role: section.role,
+          bar,
+          endWord: endWordFor(artist, motion.flow, bar),
+        });
       }
     }
     const adlib = artist.adlib.bank[(bar - 1) % artist.adlib.bank.length] ?? "yeah";
@@ -346,7 +323,7 @@ export function composeSong(input: ComposeInput): SongTemplate {
   const now = input.now ?? new Date().toISOString();
   const sections: SongSection[] = structure.sections.map((section) => ({
     ...section,
-    lines: generateLines(artist, { ...section, lines: [] }, theme.id, rng),
+    lines: generateLines(artist, { ...section, lines: [] }),
   }));
   const firstVerse = sections.find((section) => section.role === "verse");
   const firstLine = firstVerse?.lines[0];
@@ -445,8 +422,7 @@ export function resizeSection(song: SongTemplate, sectionId: string, bars: numbe
   section.bars = target.bars;
   section.minBars = target.minBars;
   section.maxBars = target.maxBars;
-  const rng = mulberry32(hashSeed(`${song.id}:${sectionId}:${section.bars}`));
-  section.lines = generateLines(song.artist, section, song.themeId, rng);
+  section.lines = generateLines(song.artist, section);
   return reanalyze(next);
 }
 

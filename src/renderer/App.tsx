@@ -23,6 +23,7 @@ import type { ArtistProfile, FlowPatternId, SongTemplate } from "../shared/engin
 import { schemeColor, applyTheme } from "../shared/ui/tokens";
 import { emptyLibrary, upsertArtist, upsertSong, deleteArtist, deleteSong, type LibraryData } from "../shared/persistence/library";
 import { createPocket } from "./audio/pocket";
+import { BoothMode } from "./components/BoothMode";
 import { Modal } from "./components/Modal";
 import { loadLibrary, saveLibrary } from "./store";
 
@@ -72,6 +73,7 @@ export function App() {
   const [modal, setModal] = useState<ModalKind>(null);
   const [status, setStatus] = useState("Library is on this machine.");
   const [playing, setPlaying] = useState(false);
+  const [booth, setBooth] = useState(false);
   const [catalogText, setCatalogText] = useState("");
   const [catalog, setCatalog] = useState<CatalogPattern | null>(null);
   const [rhymeWord, setRhymeWord] = useState("garden");
@@ -100,14 +102,18 @@ export function App() {
         event.preventDefault();
         setModal({ kind: "export" });
       }
-      if (event.key === " " && song && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target)) {
+      if (event.key.toLowerCase() === "t" && !meta && song && !["INPUT", "TEXTAREA", "SELECT"].includes(target)) {
+        event.preventDefault();
+        setBooth(true);
+      }
+      if (event.key === " " && song && !booth && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target)) {
         event.preventDefault();
         void togglePocket(song);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [library, song]);
+  }, [library, song, booth]);
 
   async function commit(next: LibraryData, message: string): Promise<void> {
     setLibrary(next);
@@ -178,6 +184,7 @@ export function App() {
               onChange={(next, message) => putSong(next, message)}
               onExport={() => setModal({ kind: "export" })}
               onDraft={() => void draftHook()}
+              onBooth={() => setBooth(true)}
               canDraft={library.settings.aiProvider !== "none" && library.settings.aiBaseUrl.trim().length > 0}
             />
           )}
@@ -220,7 +227,8 @@ export function App() {
             />
           )}
         </main>
-        <aside className="meter" aria-label="Rhyme desk">
+        <aside className="meter" aria-label="Inspection">
+          {song && view === "studio" && <Meter song={song} onReplace={(issue) => putSong(applySongReplacement(song, issue), "Replacement applied.")} />}
           <section>
             <h2>Rhyme desk</h2>
             <label className="stack">
@@ -232,7 +240,7 @@ export function App() {
               Lazy rhyme stretch
             </label>
             <ul>
-              {rhymes.map((hit) => (
+              {rhymes.slice(0, 4).map((hit) => (
                 <li key={hit.word}>
                   {hit.word} · {hit.kind} · {Math.round(hit.score * 100)}
                 </li>
@@ -240,8 +248,7 @@ export function App() {
               {rhymes.length === 0 && <li>No bank word clears the syllable window.</li>}
             </ul>
           </section>
-          {song && view === "studio" && <Meter song={song} onReplace={(issue) => putSong(applySongReplacement(song, issue), "Replacement applied.")} />}
-          <p className="keys">Space plays the pocket. Ctrl or Cmd S saves. Ctrl or Cmd E exports.</p>
+          <p className="keys">T opens the teleprompter. Space plays. Esc exits the booth.</p>
         </aside>
       </div>
       {modal?.kind === "compose" && (
@@ -302,6 +309,16 @@ export function App() {
           }}
         />
       )}
+      {booth && song ? (
+        <BoothMode
+          song={song}
+          onClose={() => {
+            setBooth(false);
+            setPlaying(false);
+          }}
+          onBpm={(bpm) => putSong(withTransport(song, bpm, song.key), "Tempo updated.")}
+        />
+      ) : null}
     </div>
   );
 
@@ -351,6 +368,7 @@ function Studio({
   onChange,
   onExport,
   onDraft,
+  onBooth,
   canDraft,
 }: {
   song: SongTemplate | null;
@@ -359,6 +377,7 @@ function Studio({
   onChange: (song: SongTemplate, message: string) => void;
   onExport: () => void;
   onDraft: () => void;
+  onBooth: () => void;
   canDraft: boolean;
 }) {
   if (!song) {
@@ -389,6 +408,9 @@ function Studio({
         <button type="button" className="primary" onClick={onToggle} aria-pressed={playing}>
           {playing ? "Stop pocket" : "Play pocket"}
         </button>
+        <button type="button" onClick={onBooth}>
+          Teleprompter
+        </button>
         <button type="button" onClick={onExport}>
           Export
         </button>
@@ -413,7 +435,7 @@ function Studio({
         <section key={section.id} id={`section-${section.id}`} className="section-block">
           <div className="row">
             <h2>
-              {section.name} · {section.role}
+              {section.name} <span className="badge">{section.bars} bars</span>
             </h2>
             <label>
               Bars
@@ -428,29 +450,40 @@ function Studio({
           </div>
           {section.lines.map((line) => (
             <div key={line.id}>
-              {line.switchBefore && <p className="flag">Flow switch</p>}
-              {line.monologue && <p className="flag">Monologue</p>}
+              <div className="row">
+                <span className="mono">Bar {line.bar}</span>
+                <div className="flow-switch" role="group" aria-label={`Flow for bar ${line.bar}`}>
+                  {(["triplet", "staccato", "melodic"] as const).map((flow) => (
+                    <button
+                      key={flow}
+                      type="button"
+                      className={line.flow === flow ? "primary" : ""}
+                      aria-pressed={line.flow === flow}
+                      onClick={() => onChange(updateLine(song, section.id, line.id, { flow }), "Flow updated.")}
+                    >
+                      {flow}
+                    </button>
+                  ))}
+                </div>
+                {line.switchBefore ? <span className="flag">Flow switch</span> : null}
+                {line.monologue ? <span className="flag">Monologue</span> : null}
+              </div>
               <div className="line-edit">
-                <label className="mono">
-                  Bar {line.bar}
-                  <select
-                    aria-label={`Flow for bar ${line.bar}`}
-                    value={line.flow}
-                    onChange={(event) =>
-                      onChange(updateLine(song, section.id, line.id, { flow: event.target.value as FlowPatternId }), "Flow updated.")
-                    }
-                  >
-                    <option value="triplet">Triplet</option>
-                    <option value="staccato">Staccato</option>
-                    <option value="melodic">Melodic</option>
-                  </select>
-                </label>
-                <textarea
-                  className="lyric"
-                  aria-label={`${section.name} bar ${line.bar}`}
-                  value={line.text}
-                  onChange={(event) => onChange(updateLine(song, section.id, line.id, { text: event.target.value }), "Line updated.")}
-                />
+                <div>
+                  <HighlightedLine
+                    text={line.text}
+                    words={song.rhymeDiagram.cells
+                      .filter((cell) => cell.sectionId === section.id && cell.bar === line.bar && cell.word.length > 3)
+                      .map((cell) => ({ word: cell.word, scheme: cell.scheme }))}
+                  />
+                  <textarea
+                    className="lyric"
+                    rows={2}
+                    aria-label={`${section.name} bar ${line.bar}`}
+                    value={line.text}
+                    onChange={(event) => onChange(updateLine(song, section.id, line.id, { text: event.target.value }), "Line updated.")}
+                  />
+                </div>
                 <label className="adlib">
                   Beat 4 ad-lib
                   <input
@@ -464,8 +497,8 @@ function Studio({
           ))}
         </section>
       ))}
-      <section>
-        <h2>Rhyme scheme</h2>
+      <details>
+        <summary>Rhyme scheme</summary>
         <div className="diagram">
           {song.sections.map((section) => (
             <div key={`map-${section.id}`}>
@@ -490,8 +523,27 @@ function Studio({
             </div>
           ))}
         </div>
-      </section>
+      </details>
     </article>
+  );
+}
+
+function HighlightedLine({ text, words }: { text: string; words: Array<{ word: string; scheme: string }> }) {
+  const parts = text.split(/(\s+)/);
+  return (
+    <p className="lyric-read">
+      {parts.map((part, index) => {
+        const bare = part.toLowerCase().replace(/[^a-z']/g, "");
+        const hit = words.find((word) => word.word === bare);
+        if (!hit) return <span key={`${part}-${index}`}>{part}</span>;
+        const color = schemeColor(hit.scheme);
+        return (
+          <span key={`${part}-${index}`} className="rhyme-word" style={{ background: color.bg, color: color.ink }}>
+            {part}
+          </span>
+        );
+      })}
+    </p>
   );
 }
 
@@ -508,17 +560,13 @@ function Meter({
         <h2>Gate · {song.validation.passed}/6</h2>
         {song.validation.checks.map((check) => (
           <div className="gate" key={check.id}>
-            <span>
-              {check.label}
-              <br />
-              <span className="muted">{check.detail}</span>
-            </span>
+            <span title={check.detail}>{check.label}</span>
             <span className={`pill ${check.pass ? "pass" : "revise"}`}>{check.pass ? "Pass" : "Revise"}</span>
           </div>
         ))}
       </section>
-      <section>
-        <h2>Hook</h2>
+      <details>
+        <summary>Hook</summary>
         <p>Repetition {song.hook.repetitionCount}</p>
         <p>Simplicity {song.hook.melodicSimplicity}</p>
         <p>
@@ -527,17 +575,17 @@ function Meter({
         </p>
         <p>Grid lock {song.hook.rhythmicLock}</p>
         <p>{song.hook.dualDelivery ? "Sung and rapped contours are both in the hook." : "Hook is using one delivery."}</p>
-      </section>
-      <section>
-        <h2>Why this works</h2>
+      </details>
+      <details>
+        <summary>Why this works</summary>
         <ul>
           {song.whyThisWorks.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
-      </section>
-      <section>
-        <h2>Production</h2>
+      </details>
+      <details>
+        <summary>Production</summary>
         <p>
           {song.production.progressionName}: {song.production.chords.join(" – ")}
         </p>
@@ -551,9 +599,9 @@ function Meter({
         <p>{song.production.hatNote}</p>
         <p>{song.production.eightOhEightNote}</p>
         <p>{song.production.vocal.leadVsAdlib}</p>
-      </section>
-      <section>
-        <h2>Linter</h2>
+      </details>
+      <details open>
+        <summary>Linter</summary>
         {song.lint.length === 0 && <p>No cliché, dialect, or filler flags.</p>}
         {song.lint.map((issue, index) => (
           <div key={`${issue.code}-${issue.lineIndex ?? "x"}-${index}`} className="card">
@@ -565,7 +613,7 @@ function Meter({
             )}
           </div>
         ))}
-      </section>
+      </details>
     </>
   );
 }

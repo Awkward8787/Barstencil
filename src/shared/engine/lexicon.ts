@@ -140,8 +140,8 @@ export const KENDRICK_END_BY_BAR: Record<number, string> = {
 };
 
 export const KENDRICK_BREAKS: Record<number, { text: string; monologue: boolean }> = {
-  3: { text: "the porch light stayed for the prodigal", monologue: false },
-  7: { text: "samson waited on the county line", monologue: false },
-  11: { text: "the porch light was never on", monologue: false },
-  15: { text: "i told the room the ledger was the alibi", monologue: true },
+  3: { text: "The porch light stayed for the prodigal", monologue: false },
+  7: { text: "Samson waited on the county line", monologue: false },
+  11: { text: "The porch light was never on", monologue: false },
+  15: { text: "I told the room the ledger was the alibi", monologue: true },
 };

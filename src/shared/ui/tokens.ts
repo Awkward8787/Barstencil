@@ -16,19 +16,19 @@ export interface ThemeTokens {
 
 export const themes: Record<"dark" | "light", ThemeTokens> = {
   dark: {
-    bg0: "#12100e",
-    bg1: "#1c1915",
-    bg2: "#2a261f",
-    ink: "#f6f1e8",
-    muted: "#d5c9b8",
-    line: "#433c33",
-    accent: "#e0a44a",
-    accentInk: "#1a1408",
-    danger: "#9d342c",
-    dangerInk: "#fff6f4",
-    ok: "#2c6a43",
-    okInk: "#f3fff6",
-    focus: "#f0c27a",
+    bg0: "#000000",
+    bg1: "#0a0a0a",
+    bg2: "#111111",
+    ink: "#ffffff",
+    muted: "#b8b8b8",
+    line: "#2a2a2a",
+    accent: "#d4af37",
+    accentInk: "#000000",
+    danger: "#8f2d2d",
+    dangerInk: "#ffffff",
+    ok: "#1f6b3a",
+    okInk: "#ffffff",
+    focus: "#f2c94c",
   },
   light: {
     bg0: "#f6f1e8",
@@ -48,7 +48,7 @@ export const themes: Record<"dark" | "light", ThemeTokens> = {
 };
 
 export const schemeColors: Record<string, { bg: string; ink: string }> = {
-  A: { bg: "#f0c27a", ink: "#1a140a" },
+  A: { bg: "#f2c94c", ink: "#1a140a" },
   B: { bg: "#9fd0c3", ink: "#10221c" },
   C: { bg: "#f0b4be", ink: "#2a1218" },
   D: { bg: "#b7c7e6", ink: "#121826" },
