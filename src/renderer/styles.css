@@ -67,7 +67,9 @@ textarea { min-height: 64px; resize: vertical; }
   border-bottom: 1px solid var(--line);
   background: var(--bg1);
 }
-.brand { display: flex; flex-direction: column; min-width: 140px; }
+.brand { display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 140px; }
+.brand-copy { display: flex; flex-direction: column; }
+.brand-mark { width: 32px; height: 32px; flex: none; }
 .brand strong { letter-spacing: 0.08em; font-size: 14px; }
 .brand span, .muted { color: var(--muted); font-size: 13px; }
 .grow { flex: 1; }

@@ -22,7 +22,15 @@ function writeLibrary(data: LibraryData): LibraryData {
   return next;
 }
 
+function windowIcon(): string {
+  const file = process.platform === "win32" ? "icon.ico" : "icon.png";
+  return app.isPackaged
+    ? path.join(process.resourcesPath, file)
+    : path.join(__dirname, "../../build", file);
+}
+
 function createWindow(): void {
+  if (process.platform === "darwin") app.dock.setIcon(windowIcon());
   const window = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -30,6 +38,7 @@ function createWindow(): void {
     minHeight: 720,
     backgroundColor: "#12100e",
     title: "Barstencil",
+    icon: windowIcon(),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
