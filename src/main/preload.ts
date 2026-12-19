@@ -6,4 +6,7 @@ contextBridge.exposeInMainWorld("barstencil", {
     load: (): Promise<LibraryData> => ipcRenderer.invoke("library:load"),
     save: (data: LibraryData): Promise<LibraryData> => ipcRenderer.invoke("library:save", data),
   },
+  links: {
+    openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke("links:open-external", url),
+  },
 });

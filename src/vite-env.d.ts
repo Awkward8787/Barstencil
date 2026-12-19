@@ -7,6 +7,9 @@ interface BarstencilBridge {
     load: () => Promise<LibraryData>;
     save: (data: LibraryData) => Promise<LibraryData>;
   };
+  links: {
+    openExternal: (url: string) => Promise<boolean>;
+  };
 }
 
 declare global {

@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
+import { barstencilAboutCredit, isSafeAwkbeatsUrl } from "../shared/brand/awkbeats";
 import { emptyLibrary, parseLibrary, type LibraryData } from "../shared/persistence/library";
 
 function libraryPath(): string {
@@ -29,6 +30,26 @@ function windowIcon(): string {
     : path.join(__dirname, "../../build", file);
 }
 
+function openIfAwkbeats(url: unknown): boolean {
+  if (typeof url !== "string" || !isSafeAwkbeatsUrl(url)) return false;
+  void shell.openExternal(url).catch(() => undefined);
+  return true;
+}
+
+function keepDeskInApp(window: BrowserWindow): void {
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    openIfAwkbeats(url);
+    return { action: "deny" };
+  });
+  window.webContents.on("will-navigate", (event, url) => {
+    if (url.startsWith("file:")) return;
+    const dev = process.env.VITE_DEV_SERVER_URL;
+    if (dev && url.startsWith(dev)) return;
+    event.preventDefault();
+    openIfAwkbeats(url);
+  });
+}
+
 function createWindow(): void {
   if (process.platform === "darwin") app.dock.setIcon(windowIcon());
   const window = new BrowserWindow({
@@ -46,11 +67,13 @@ function createWindow(): void {
       sandbox: true,
     },
   });
+  keepDeskInApp(window);
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) void window.loadURL(devUrl);
   else void window.loadFile(path.join(__dirname, "../dist/index.html"));
 }
 
+ipcMain.handle("links:open-external", (_event, url: unknown) => openIfAwkbeats(url));
 ipcMain.handle("library:load", () => readLibrary());
 ipcMain.handle("library:save", (_event, data: unknown) => {
   if (!data || typeof data !== "object") return readLibrary();
@@ -58,6 +81,7 @@ ipcMain.handle("library:save", (_event, data: unknown) => {
 });
 
 void app.whenReady().then(() => {
+  app.setAboutPanelOptions(barstencilAboutCredit(app.getVersion()));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
