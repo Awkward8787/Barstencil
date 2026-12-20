@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { listArtists } from "./artists";
-import { applySongReplacement, composeSong, confidenceScore, resizeSection, updateLineText } from "./compose";
+import { applySongReplacement, composeSong, confidenceScore, resizeSection, updateLine, updateLineText } from "./compose";
 import { countSyllables } from "./phonetics";
 
 const now = "2026-01-01T00:00:00.000Z";
@@ -156,16 +156,22 @@ describe("composeSong", () => {
     expect(endings.every((word) => countSyllables(word) >= 3)).toBe(true);
   });
 
-  it("recalculates the gate when a line turns generic, then applies the replacement", () => {
+  it("recalculates the gate when end words form a worn pair, then applies the replacement", () => {
     const song = composeSong({ title: "Edit", artistId: "larry-june", seed: 8, now });
     const section = song.sections[0]!;
-    const line = section.lines[0]!;
-    const wrecked = updateLineText(song, section.id, line.id, "fire and desire in the club tonight");
+    const first = section.lines[0]!;
+    const second = section.lines[1]!;
+    const marked = updateLineText(song, section.id, first.id, "I chase the fire");
+    const wrecked = updateLineText(marked, section.id, second.id, "you are my desire");
     expect(wrecked.validation.checks.find((check) => check.id === "cliches")?.pass).toBe(false);
     const issue = wrecked.lint.find((item) => item.code === "cliche" && item.to);
     expect(issue).toBeTruthy();
     const fixed = applySongReplacement(wrecked, issue!);
-    expect(fixed.sections[0]?.lines[0]?.text).toContain(issue!.to);
+    const rewritten = fixed.sections
+      .flatMap((item) => item.lines)
+      .map((line) => line.text)
+      .join("\n");
+    expect(rewritten).toContain(issue!.to);
     expect(fixed.lint.some((item) => item.code === "cliche" && item.from === "desire")).toBe(false);
   });
 
@@ -186,6 +192,36 @@ describe("composeSong", () => {
     expect(resized.sections.find((section) => section.id === "verse-1")?.lines).toHaveLength(12);
     const clamped = resizeSection(song, "verse-1", 2);
     expect(clamped.sections.find((section) => section.id === "verse-1")?.bars).toBe(8);
+  });
+
+  it("keeps edited verse and hook lines when a section grows or shrinks", () => {
+    const song = composeSong({ title: "Keep", artistId: "migos", seed: 4, now });
+    const verse = song.sections.find((section) => section.id === "verse-1")!;
+    const hook = song.sections.find((section) => section.role === "hook")!;
+    const editedVerse = updateLineText(song, verse.id, verse.lines[0]!.id, "CUSTOM verse line stays put");
+    const edited = updateLine(editedVerse, verse.id, verse.lines[1]!.id, { adlib: "custom-tag" });
+    const editedHook = updateLineText(edited, hook.id, hook.lines[0]!.id, "CUSTOM hook line stays put");
+    const grown = resizeSection(editedHook, verse.id, 12);
+    const grownVerse = grown.sections.find((section) => section.id === "verse-1")!;
+    expect(grownVerse.lines).toHaveLength(12);
+    expect(grownVerse.lines[0]?.text).toBe("CUSTOM verse line stays put");
+    expect(grownVerse.lines[1]?.adlib).toBe("custom-tag");
+    expect(grownVerse.lines[11]?.text).not.toBe("CUSTOM verse line stays put");
+    const shrunk = resizeSection(grown, verse.id, 8);
+    const shrunkVerse = shrunk.sections.find((section) => section.id === "verse-1")!;
+    expect(shrunkVerse.lines).toHaveLength(8);
+    expect(shrunkVerse.lines[0]?.text).toBe("CUSTOM verse line stays put");
+    expect(shrunkVerse.lines[1]?.adlib).toBe("custom-tag");
+    expect(shrunkVerse.lines.some((line) => line.text === grownVerse.lines[11]?.text)).toBe(false);
+    const shortHook = resizeSection(shrunk, hook.id, 4);
+    const hookLines = shortHook.sections.find((section) => section.id === hook.id)!.lines;
+    expect(hookLines).toHaveLength(4);
+    expect(hookLines[0]?.text).toBe("CUSTOM hook line stays put");
+    const regrown = resizeSection(shortHook, hook.id, 8);
+    const regrownHook = regrown.sections.find((section) => section.id === hook.id)!.lines;
+    expect(regrownHook).toHaveLength(8);
+    expect(regrownHook[0]?.text).toBe("CUSTOM hook line stays put");
+    expect(regrownHook[4]?.text.length).toBeGreaterThan(0);
   });
 
   it("composes from a custom artist profile", () => {

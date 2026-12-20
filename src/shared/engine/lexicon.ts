@@ -1,4 +1,8 @@
 import type { Dialect } from "./types";
+import { LEXICON, type Lexeme, type LexPos } from "./lexiconBank";
+
+export type { Lexeme, LexPos };
+export { LEXICON };
 
 export const CLICHE_PAIRS: Array<[string, string]> = [
   ["fire", "desire"],
@@ -8,6 +12,11 @@ export const CLICHE_PAIRS: Array<[string, string]> = [
   ["heart", "apart"],
   ["time", "mind"],
   ["club", "love"],
+  ["sky", "high"],
+  ["fly", "die"],
+  ["love", "above"],
+  ["grind", "shine"],
+  ["tonight", "light"],
 ];
 
 export const CLICHE_REPLACEMENTS: Record<string, string> = {
@@ -21,6 +30,10 @@ export const CLICHE_REPLACEMENTS: Record<string, string> = {
   fire: "wire",
   night: "flight",
   money: "stash",
+  high: "hydrant",
+  die: "drive",
+  above: "shove",
+  shine: "sign",
 };
 
 export const ABSTRACT_WORDS = new Set([
@@ -37,6 +50,13 @@ export const ABSTRACT_WORDS = new Set([
   "void",
   "eternal",
   "emptiness",
+  "greatness",
+  "manifestation",
+  "alignment",
+  "vibration",
+  "frequency",
+  "awakening",
+  "transcendence",
 ]);
 
 export const CONCRETE_WORDS = new Set([
@@ -129,15 +149,38 @@ export const KENDRICK_END_BY_BAR: Record<number, string> = {
   2: "mentality",
   4: "brutality",
   5: "vitality",
-  6: "elevator",
-  8: "celebration",
+  6: "reality",
+  8: "cautionary",
   9: "ordinary",
   10: "visionary",
   12: "operator",
   13: "generator",
-  14: "alligator",
+  14: "decorator",
   16: "navigator",
 };
+
+const POS_BY_WORD = new Map<string, LexPos[]>();
+for (const entry of LEXICON) {
+  const tags = POS_BY_WORD.get(entry.word) ?? [];
+  tags.push(entry.pos);
+  POS_BY_WORD.set(entry.word, tags);
+}
+
+export function lexiconWords(): string[] {
+  return LEXICON.map((entry) => entry.word);
+}
+
+export function posOf(word: string): LexPos[] {
+  return POS_BY_WORD.get(word.toLowerCase()) ?? [];
+}
+
+export function isBareModifier(word: string): boolean {
+  const tags = posOf(word);
+  if (tags.length === 0) return false;
+  const nominal = tags.some((tag) => tag === "noun" || tag === "plural" || tag === "place");
+  const modifier = tags.some((tag) => tag === "adjective" || tag === "verb");
+  return modifier && !nominal;
+}
 
 export const KENDRICK_BREAKS: Record<number, { text: string; monologue: boolean }> = {
   3: { text: "The porch light stayed for the prodigal", monologue: false },

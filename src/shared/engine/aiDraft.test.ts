@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { constraintPrompt, draftLines } from "./aiDraft";
+import { constraintPrompt, draftGateMessage, draftLines, placeDraftLines } from "./aiDraft";
 
 describe("ai draft", () => {
   it("builds a prompt that names the artist and bans cliché pairs", () => {
@@ -55,5 +55,12 @@ describe("ai draft", () => {
 
   it("rejects an empty endpoint instead of inventing lines", async () => {
     await expect(draftLines({ baseUrl: "  ", model: "m", prompt: "p" })).rejects.toThrow(/endpoint/i);
+  });
+
+  it("does not repeat a short draft across the hook and reports the real gate", () => {
+    expect(placeDraftLines(["one", "two", "three", "four"], ["alpha"])).toEqual(["alpha", "two", "three", "four"]);
+    expect(draftGateMessage(6)).toBe("Hook draft is in. The gate is 6/6.");
+    expect(draftGateMessage(4)).toMatch(/4\/6/);
+    expect(draftGateMessage(4)).not.toMatch(/DNA gate/i);
   });
 });

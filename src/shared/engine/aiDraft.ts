@@ -22,6 +22,15 @@ function chatUrl(baseUrl: string): string {
   return `${trimmed}/v1/chat/completions`;
 }
 
+export function placeDraftLines(existing: readonly string[], drafted: readonly string[]): string[] {
+  return existing.map((line, index) => drafted[index] ?? line);
+}
+
+export function draftGateMessage(passed: number, total = 6): string {
+  if (passed === total) return `Hook draft is in. The gate is ${passed}/${total}.`;
+  return `Hook draft is in. The gate is ${passed}/${total}. Revise the lines the linter marked.`;
+}
+
 export async function draftLines(input: {
   baseUrl: string;
   model: string;

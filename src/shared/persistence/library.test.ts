@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getArtist } from "../engine/artists";
 import { composeSong } from "../engine/compose";
-import { deleteArtist, deleteSong, emptyLibrary, parseLibrary, upsertArtist, upsertSong } from "./library";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { deleteArtist, deleteSong, emptyLibrary, LibraryCorruptError, parseLibrary, upsertArtist, upsertSong } from "./library";
+import { loadLibraryFromFile, saveLibraryToFile } from "./libraryFile";
 
 const now = "2026-01-01T00:00:00.000Z";
 
@@ -44,6 +48,30 @@ describe("library store", () => {
     expect(parsed.songs[0]?.title).toBe("Kept");
     expect(parsed.settings.theme).toBe("light");
     expect(parsed.settings.aiApiKey).toBe("secret");
-    expect(parseLibrary("{")).toEqual(emptyLibrary());
+    expect(() => parseLibrary("{")).toThrow(LibraryCorruptError);
+  });
+
+  it("drops a song whose lines are not a real stencil", () => {
+    const song = composeSong({ title: "Kept", artistId: "usher", seed: 4, now });
+    const broken = { ...song, sections: [{ id: "verse", name: "Verse", role: "verse", bars: 1, lines: [{ id: "x" }] }] };
+    const parsed = parseLibrary(JSON.stringify({ version: 1, songs: [song, broken, { id: "nope", title: "No sections" }], artists: [], settings: {} }));
+    expect(parsed.songs.map((item) => item.title)).toEqual(["Kept"]);
+    expect(parsed.songs[0]?.sections[0]?.lines[0]?.text.length).toBeGreaterThan(0);
+  });
+
+  it("writes the library atomically and quarantines a corrupt file", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "barstencil-"));
+    const file = path.join(dir, "library.json");
+    const song = composeSong({ title: "Kept", artistId: "usher", seed: 4, now });
+    const saved = saveLibraryToFile(file, upsertSong(emptyLibrary(), song));
+    expect(saved.songs).toHaveLength(1);
+    expect(fs.existsSync(`${file}.${process.pid}.tmp`)).toBe(false);
+    expect(loadLibraryFromFile(file).data.songs[0]?.title).toBe("Kept");
+    fs.writeFileSync(file, "{");
+    const failed = loadLibraryFromFile(file);
+    expect(failed.data.songs).toEqual([]);
+    expect(failed.warning).toMatch(/moved aside/i);
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.readdirSync(dir).some((name) => name.includes(".corrupt-"))).toBe(true);
   });
 });

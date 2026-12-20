@@ -104,4 +104,67 @@ describe("syllabify", () => {
     expect(syllabify("fatality").length).toBeGreaterThanOrEqual(3);
     expect(syllabify("")).toEqual([]);
   });
+
+  it("marks stress and keeps confused vowels apart", () => {
+    expect(syllabify("garden").some((part) => part.stress === 1 || part.stress === 2)).toBe(true);
+    expect(compareRhyme("bit", "beat").kind).not.toBe("perfect");
+    expect(compareRhyme("good", "food").kind).not.toBe("perfect");
+    expect(compareRhyme("home", "come").kind).not.toBe("perfect");
+    expect(compareRhyme("bit", "beat").score).toBeLessThan(0.85);
+  });
+
+  it("counts every as two sung syllables and hears g-dropping", () => {
+    expect(countSyllables("every")).toBe(2);
+    expect(compareRhyme("walking", "walkin'").kind).toBe("perfect");
+  });
+});
+
+describe("rhyme desk honesty", () => {
+  it("does not treat loose r-color as a rhyme for love", () => {
+    const hits = findRhymes("love", ["alligator", "coat", "elevator", "floor", "glove", "dove", "shove"], {
+      lazy: true,
+      minSyllables: 1,
+      maxSyllables: 7,
+      limit: 8,
+    });
+    const words = hits.map((hit) => hit.word);
+    expect(words).not.toContain("alligator");
+    expect(words).not.toContain("coat");
+    expect(words).not.toContain("elevator");
+    expect(words).not.toContain("floor");
+    expect(words).toContain("glove");
+    expect(words).toContain("dove");
+  });
+
+  it("returns real rhymes for money, pain, receipt, and dough", () => {
+    const money = findRhymes("money", ["honey", "funny", "sunny", "garden", "floor"], {
+      lazy: false,
+      minSyllables: 1,
+      maxSyllables: 4,
+      limit: 8,
+    }).map((hit) => hit.word);
+    expect(money).toEqual(expect.arrayContaining(["honey", "funny", "sunny"]));
+    const pain = findRhymes("pain", ["rain", "lane", "gain", "coat"], {
+      lazy: false,
+      minSyllables: 1,
+      maxSyllables: 3,
+      limit: 8,
+    }).map((hit) => hit.word);
+    expect(pain).toEqual(expect.arrayContaining(["rain", "lane", "gain"]));
+    const receipt = findRhymes("receipt", ["deceit", "elite", "seat", "garden"], {
+      lazy: false,
+      minSyllables: 1,
+      maxSyllables: 4,
+      limit: 8,
+    }).map((hit) => hit.word);
+    expect(receipt).toEqual(expect.arrayContaining(["deceit", "elite", "seat"]));
+    const dough = findRhymes("dough", ["flow", "slow", "though", "coat", "floor"], {
+      lazy: false,
+      minSyllables: 1,
+      maxSyllables: 3,
+      limit: 8,
+    }).map((hit) => hit.word);
+    expect(dough).toEqual(expect.arrayContaining(["flow", "slow", "though"]));
+    expect(dough).not.toContain("floor");
+  });
 });
