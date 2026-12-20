@@ -11,6 +11,7 @@ import {
 } from "../../shared/engine/booth";
 import type { SongTemplate } from "../../shared/engine/types";
 import { createPocket } from "../audio/pocket";
+import { PoweredByAwkbeats } from "./PoweredByAwkbeats";
 
 const pocket = createPocket();
 const SIZES = ["s", "m", "l", "xl"] as const;
@@ -186,6 +187,9 @@ export function BoothMode({
               {item.name}
             </button>
           ))}
+        </div>
+        <div className="booth-credit">
+          <PoweredByAwkbeats variant="watermark" />
         </div>
       </footer>
     </div>

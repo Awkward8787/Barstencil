@@ -25,6 +25,7 @@ import { emptyLibrary, upsertArtist, upsertSong, deleteArtist, deleteSong, type 
 import { createPocket } from "./audio/pocket";
 import { BoothMode } from "./components/BoothMode";
 import { Modal } from "./components/Modal";
+import { PoweredByAwkbeats } from "./components/PoweredByAwkbeats";
 import { loadLibrary, saveLibrary } from "./store";
 
 type View = "studio" | "dna" | "catalog" | "library" | "settings";
@@ -158,6 +159,7 @@ export function App() {
         <button type="button" onClick={() => applyAndSave(library.settings.theme === "dark" ? "light" : "dark")}>
           {library.settings.theme === "dark" ? "Light desk" : "Dark desk"}
         </button>
+        <PoweredByAwkbeats />
       </header>
       <div className="workspace">
         <nav className="rail" aria-label="Sections">

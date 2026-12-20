@@ -2,6 +2,8 @@
 
 Barstencil is a local-first songwriting desk for Mac and Windows. It keeps ten artist style profiles, builds a bar-counted stencil from that DNA, and checks the draft while you edit it. Audio, rhyme scoring, and the project library run on your machine. An optional Ollama or OpenAI-compatible endpoint can draft a hook; the DNA gate still has to pass.
 
+Powered by [AWKbeats](https://awkbeats.com).
+
 ## What you get
 
 - Artist style DNA for Kendrick Lamar, Future, Migos, Bryson Tiller, Ne-Yo, Usher, Hurricane Wisdom & Curren$y, Larry June, Huncho, and Primo Rice, plus custom profiles
@@ -30,6 +32,10 @@ Installer builds, used by CI:
 npm run dist:mac
 npm run dist:win
 ```
+
+## Credit
+
+Powered by [AWKbeats](https://awkbeats.com).
 
 ## License
 
