@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
 import path from "node:path";
 import { barstencilAboutCredit, isSafeAwkbeatsUrl } from "../shared/brand/awkbeats";
+import { devIconPath, preloadScriptPath, rendererIndexPath } from "./paths";
 import { loadLibraryFromFile, saveLibraryToFile } from "../shared/persistence/libraryFile";
 import type { LibraryData } from "../shared/persistence/library";
 
@@ -18,9 +19,7 @@ function writeLibrary(data: LibraryData): LibraryData {
 
 function windowIcon(): string {
   const file = process.platform === "win32" ? "icon.ico" : "icon.png";
-  return app.isPackaged
-    ? path.join(process.resourcesPath, file)
-    : path.join(__dirname, "../../build", file);
+  return app.isPackaged ? path.join(process.resourcesPath, file) : devIconPath(__dirname, file);
 }
 
 function openIfAwkbeats(url: unknown): boolean {
@@ -54,16 +53,27 @@ function createWindow(): void {
     title: "Barstencil",
     icon: windowIcon(),
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: preloadScriptPath(__dirname),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
   keepDeskInApp(window);
+  window.webContents.on("did-fail-load", (_event, code, description, url) => {
+    console.error(`Barstencil failed to load ${url}: ${code} ${description}`);
+  });
   const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(path.join(__dirname, "../dist/index.html"));
+  if (devUrl) {
+    void window.loadURL(devUrl).catch((error: unknown) => {
+      console.error("Barstencil failed to load the dev server.", error);
+    });
+  } else {
+    const indexPath = rendererIndexPath(__dirname);
+    void window.loadFile(indexPath).catch((error: unknown) => {
+      console.error(`Barstencil failed to load ${indexPath}.`, error);
+    });
+  }
 }
 
 ipcMain.handle("links:open-external", (_event, url: unknown) => openIfAwkbeats(url));

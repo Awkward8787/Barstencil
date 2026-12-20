@@ -16,5 +16,5 @@
     "noUncheckedIndexedAccess": true,
     "types": ["vitest/globals"]
   },
-  "include": ["src/renderer", "src/shared", "src/vite-env.d.ts", "vite.config.ts"]
+  "include": ["src/renderer", "src/shared", "src/main/paths.ts", "src/main/paths.test.ts", "src/vite-env.d.ts", "vite.config.ts"]
 }
