@@ -3,7 +3,7 @@ import type { LibraryData } from "../shared/persistence/library";
 
 contextBridge.exposeInMainWorld("barstencil", {
   library: {
-    load: (): Promise<LibraryData> => ipcRenderer.invoke("library:load"),
+    load: (): Promise<{ data: LibraryData; warning: string | null }> => ipcRenderer.invoke("library:load"),
     save: (data: LibraryData): Promise<LibraryData> => ipcRenderer.invoke("library:save", data),
   },
   links: {

@@ -1,33 +1,25 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
-import fs from "node:fs";
 import path from "node:path";
 import { barstencilAboutCredit, isSafeAwkbeatsUrl } from "../shared/brand/awkbeats";
-import { emptyLibrary, parseLibrary, type LibraryData } from "../shared/persistence/library";
+import { devIconPath, preloadScriptPath, rendererIndexPath } from "./paths";
+import { loadLibraryFromFile, saveLibraryToFile } from "../shared/persistence/libraryFile";
+import type { LibraryData } from "../shared/persistence/library";
 
 function libraryPath(): string {
   return path.join(app.getPath("userData"), "barstencil-library.json");
 }
 
-function readLibrary(): LibraryData {
-  try {
-    return parseLibrary(fs.readFileSync(libraryPath(), "utf8"));
-  } catch {
-    return emptyLibrary();
-  }
+function readLibrary(): { data: LibraryData; warning: string | null } {
+  return loadLibraryFromFile(libraryPath());
 }
 
 function writeLibrary(data: LibraryData): LibraryData {
-  const next = parseLibrary(JSON.stringify({ ...data, version: 1 }));
-  fs.mkdirSync(path.dirname(libraryPath()), { recursive: true });
-  fs.writeFileSync(libraryPath(), JSON.stringify(next, null, 2));
-  return next;
+  return saveLibraryToFile(libraryPath(), data);
 }
 
 function windowIcon(): string {
   const file = process.platform === "win32" ? "icon.ico" : "icon.png";
-  return app.isPackaged
-    ? path.join(process.resourcesPath, file)
-    : path.join(__dirname, "../../build", file);
+  return app.isPackaged ? path.join(process.resourcesPath, file) : devIconPath(__dirname, file);
 }
 
 function openIfAwkbeats(url: unknown): boolean {
@@ -55,28 +47,39 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 1100,
+    minWidth: 320,
     minHeight: 720,
     backgroundColor: "#12100e",
     title: "Barstencil",
     icon: windowIcon(),
     webPreferences: {
-      preload: path.join(__dirname, "preload.js"),
+      preload: preloadScriptPath(__dirname),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
   keepDeskInApp(window);
+  window.webContents.on("did-fail-load", (_event, code, description, url) => {
+    console.error(`Barstencil failed to load ${url}: ${code} ${description}`);
+  });
   const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) void window.loadURL(devUrl);
-  else void window.loadFile(path.join(__dirname, "../dist/index.html"));
+  if (devUrl) {
+    void window.loadURL(devUrl).catch((error: unknown) => {
+      console.error("Barstencil failed to load the dev server.", error);
+    });
+  } else {
+    const indexPath = rendererIndexPath(__dirname);
+    void window.loadFile(indexPath).catch((error: unknown) => {
+      console.error(`Barstencil failed to load ${indexPath}.`, error);
+    });
+  }
 }
 
 ipcMain.handle("links:open-external", (_event, url: unknown) => openIfAwkbeats(url));
 ipcMain.handle("library:load", () => readLibrary());
 ipcMain.handle("library:save", (_event, data: unknown) => {
-  if (!data || typeof data !== "object") return readLibrary();
+  if (!data || typeof data !== "object") return readLibrary().data;
   return writeLibrary(data as LibraryData);
 });
 

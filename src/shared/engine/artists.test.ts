@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getArtist, listArtists, validateArtistDraft } from "./artists";
+import { artistFromDraft, getArtist, listArtists, validateArtistDraft } from "./artists";
 
 describe("artist DNA", () => {
   it("ships ten structured profiles", () => {
@@ -84,5 +84,14 @@ describe("artist DNA", () => {
       vocabulary: ["porch", "receipt"],
     });
     expect(valid.ok).toBe(true);
+  });
+
+  it("does not copy Huncho's ad-libs, vocal chain, or why text onto custom DNA", () => {
+    const huncho = getArtist("huncho");
+    const custom = artistFromDraft({ id: "custom-room", name: "Room Tape" });
+    expect(custom.adlib).not.toEqual(huncho.adlib);
+    expect(custom.vocal).not.toEqual(huncho.vocal);
+    expect(custom.whyPatterns).not.toEqual(huncho.whyPatterns);
+    expect(custom.custom).toBe(true);
   });
 });

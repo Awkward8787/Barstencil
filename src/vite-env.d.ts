@@ -4,7 +4,7 @@ import type { LibraryData } from "./shared/persistence/library";
 
 interface BarstencilBridge {
   library: {
-    load: () => Promise<LibraryData>;
+    load: () => Promise<{ data: LibraryData; warning: string | null }>;
     save: (data: LibraryData) => Promise<LibraryData>;
   };
   links: {

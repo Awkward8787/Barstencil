@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { listArtists, validateArtistDraft, artistFromDraft } from "../shared/engine/artists";
-import { constraintPrompt, draftLines } from "../shared/engine/aiDraft";
+import { constraintPrompt, draftGateMessage, draftLines, placeDraftLines } from "../shared/engine/aiDraft";
 import {
   applySongReplacement,
+  commitSong,
   composeSong,
+  patchLineText,
   resizeSection,
   updateLine,
   withTransport,
@@ -11,18 +13,13 @@ import {
 import { toMarkdown, toStudioSheet } from "../shared/engine/exportSong";
 import { importCatalog, type CatalogPattern } from "../shared/engine/catalog";
 import { findRhymes } from "../shared/engine/phonetics";
-import {
-  KENDRICK_END_BY_BAR,
-  KENDRICK_INTERNAL_A,
-  KENDRICK_INTERNAL_B,
-  RHYME_FAMILIES,
-} from "../shared/engine/lexicon";
+import { lexiconWords } from "../shared/engine/lexicon";
 import { listStructures } from "../shared/engine/structure";
 import { getTheme, listThemes } from "../shared/engine/themes";
 import type { ArtistProfile, FlowPatternId, SongTemplate } from "../shared/engine/types";
 import { schemeColor, applyTheme } from "../shared/ui/tokens";
 import { emptyLibrary, upsertArtist, upsertSong, deleteArtist, deleteSong, type LibraryData } from "../shared/persistence/library";
-import { createPocket } from "./audio/pocket";
+import { pocket } from "./audio/pocket";
 import { BoothMode } from "./components/BoothMode";
 import { Modal } from "./components/Modal";
 import { PoweredByAwkbeats } from "./components/PoweredByAwkbeats";
@@ -37,17 +34,7 @@ type ModalKind =
   | { kind: "builder" }
   | null;
 
-const pocket = createPocket();
-const RHYME_BANK = [
-  ...new Set([
-    ...RHYME_FAMILIES[1].flat(),
-    ...RHYME_FAMILIES[2].flat(),
-    ...RHYME_FAMILIES[4].flat(),
-    ...KENDRICK_INTERNAL_A,
-    ...KENDRICK_INTERNAL_B,
-    ...Object.values(KENDRICK_END_BY_BAR),
-  ]),
-];
+const RHYME_BANK = lexiconWords();
 
 function hashTitle(text: string): number {
   let hash = 2166136261;
@@ -73,6 +60,9 @@ export function App() {
   const [songId, setSongId] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalKind>(null);
   const [status, setStatus] = useState("Library is on this machine.");
+  const [warning, setWarning] = useState<string | null>(null);
+  const pendingSong = useRef<SongTemplate | null>(null);
+  const analysisTimer = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [booth, setBooth] = useState(false);
   const [catalogText, setCatalogText] = useState("");
@@ -84,10 +74,11 @@ export function App() {
   const song = library.songs.find((item) => item.id === songId) ?? null;
 
   useEffect(() => {
-    void loadLibrary().then((data) => {
-      setLibrary(data);
-      applyTheme(data.settings.theme);
-      setSongId(data.songs[0]?.id ?? null);
+    void loadLibrary().then((result) => {
+      setLibrary(result.data);
+      applyTheme(result.data.settings.theme);
+      setSongId(result.data.songs[0]?.id ?? null);
+      if (result.warning) setWarning(result.warning);
     });
   }, []);
 
@@ -97,7 +88,8 @@ export function App() {
       const target = event.target instanceof HTMLElement ? event.target.tagName : "";
       if (meta && event.key.toLowerCase() === "s") {
         event.preventDefault();
-        void saveLibrary(library).then(() => setStatus("Library saved on this machine."));
+        if (pendingSong.current) flushAnalysis("Library saved on this machine.");
+        else void saveLibrary(library).then(() => setStatus("Library saved on this machine."));
       }
       if (meta && event.key.toLowerCase() === "e" && song) {
         event.preventDefault();
@@ -128,6 +120,31 @@ export function App() {
     setView("studio");
   }
 
+  function flushAnalysis(message = "Line updated."): void {
+    window.clearTimeout(analysisTimer.current);
+    const pending = pendingSong.current;
+    if (!pending) return;
+    pendingSong.current = null;
+    const analyzed = commitSong(pending);
+    setLibrary((current) => {
+      const next = upsertSong(current, analyzed);
+      void saveLibrary(next);
+      return next;
+    });
+    setSongId(analyzed.id);
+    setStatus(message);
+  }
+
+  function previewLine(sectionId: string, lineId: string, text: string): void {
+    const base = pendingSong.current ?? library.songs.find((item) => item.id === songId);
+    if (!base) return;
+    const next = patchLineText(base, sectionId, lineId, text);
+    pendingSong.current = next;
+    setLibrary((current) => upsertSong(current, next));
+    window.clearTimeout(analysisTimer.current);
+    analysisTimer.current = window.setTimeout(() => flushAnalysis("Line updated."), 200);
+  }
+
   async function togglePocket(current: SongTemplate): Promise<void> {
     const on = await pocket.toggle({
       bpm: current.bpm,
@@ -145,6 +162,11 @@ export function App() {
       <a className="skip" href="#stage">
         Skip to stencil
       </a>
+      {warning ? (
+        <p className="warning-banner" role="status">
+          {warning}
+        </p>
+      ) : null}
       <header className="top">
         <div className="brand">
           <img className="brand-mark" src="./favicon.svg" alt="" width={32} height={32} />
@@ -186,10 +208,20 @@ export function App() {
               song={song}
               playing={playing}
               onToggle={() => song && void togglePocket(song)}
-              onChange={(next, message) => putSong(next, message)}
+              onChange={(next, message) => {
+                window.clearTimeout(analysisTimer.current);
+                pendingSong.current = null;
+                putSong(next, message);
+              }}
+              onLine={(sectionId, lineId, text) => previewLine(sectionId, lineId, text)}
+              onFlush={() => flushAnalysis("Line updated.")}
               onExport={() => setModal({ kind: "export" })}
               onDraft={() => void draftHook()}
-              onBooth={() => setBooth(true)}
+              onBooth={() => {
+                pocket.stop();
+                setPlaying(false);
+                setBooth(true);
+              }}
               canDraft={library.settings.aiProvider !== "none" && library.settings.aiBaseUrl.trim().length > 0}
             />
           )}
@@ -245,7 +277,7 @@ export function App() {
               Lazy rhyme stretch
             </label>
             <ul>
-              {rhymes.slice(0, 4).map((hit) => (
+              {rhymes.map((hit) => (
                 <li key={hit.word}>
                   {hit.word} · {hit.kind} · {Math.round(hit.score * 100)}
                 </li>
@@ -355,11 +387,15 @@ export function App() {
         setStatus("This stencil has no hook section to replace.");
         return;
       }
-      hook.lines.forEach((line, index) => {
-        const text = lines[index % lines.length];
-        if (text) next = updateLine(next, hook.id, line.id, { text });
+      const placed = placeDraftLines(
+        hook.lines.map((line) => line.text),
+        lines,
+      );
+      placed.forEach((text, index) => {
+        const line = hook.lines[index];
+        if (line && text !== line.text) next = updateLine(next, hook.id, line.id, { text });
       });
-      putSong(next, "Endpoint draft passed through the DNA gate.");
+      putSong(next, draftGateMessage(next.validation.passed));
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "The endpoint did not answer.");
     }
@@ -371,6 +407,8 @@ function Studio({
   playing,
   onToggle,
   onChange,
+  onLine,
+  onFlush,
   onExport,
   onDraft,
   onBooth,
@@ -380,6 +418,8 @@ function Studio({
   playing: boolean;
   onToggle: () => void;
   onChange: (song: SongTemplate, message: string) => void;
+  onLine: (sectionId: string, lineId: string, text: string) => void;
+  onFlush: () => void;
   onExport: () => void;
   onDraft: () => void;
   onBooth: () => void;
@@ -419,9 +459,15 @@ function Studio({
         <button type="button" onClick={onExport}>
           Export
         </button>
-        <button type="button" onClick={onDraft} disabled={!canDraft}>
+        <button
+          type="button"
+          onClick={onDraft}
+          disabled={!canDraft}
+          title={canDraft ? "Draft a hook from the endpoint in Settings" : "Add an endpoint in Settings to draft a hook."}
+        >
           Draft hook
         </button>
+        {canDraft ? null : <p className="hint">Add an endpoint in Settings to draft a hook.</p>}
       </div>
       <p>
         {song.artistName} · {song.epithet} · {song.confidence}% match · {song.key}
@@ -429,7 +475,14 @@ function Studio({
       <p>{song.intent}</p>
       <div className="map" aria-label="Structure map">
         {song.sections.map((section) => (
-          <button key={section.id} type="button" onClick={() => document.getElementById(`section-${section.id}`)?.scrollIntoView()}>
+          <button
+            key={section.id}
+            type="button"
+            onClick={() => {
+              onFlush();
+              document.getElementById(`section-${section.id}`)?.scrollIntoView();
+            }}
+          >
             {section.name}
             <br />
             {section.bars} bars
@@ -474,21 +527,15 @@ function Studio({
                 {line.monologue ? <span className="flag">Monologue</span> : null}
               </div>
               <div className="line-edit">
-                <div>
-                  <HighlightedLine
-                    text={line.text}
-                    words={song.rhymeDiagram.cells
-                      .filter((cell) => cell.sectionId === section.id && cell.bar === line.bar && cell.word.length > 3)
-                      .map((cell) => ({ word: cell.word, scheme: cell.scheme }))}
-                  />
-                  <textarea
-                    className="lyric"
-                    rows={2}
-                    aria-label={`${section.name} bar ${line.bar}`}
-                    value={line.text}
-                    onChange={(event) => onChange(updateLine(song, section.id, line.id, { text: event.target.value }), "Line updated.")}
-                  />
-                </div>
+                <LyricField
+                  text={line.text}
+                  label={`${section.name} bar ${line.bar}`}
+                  words={song.rhymeDiagram.cells
+                    .filter((cell) => cell.sectionId === section.id && cell.bar === line.bar && cell.word.length > 3)
+                    .map((cell) => ({ word: cell.word, scheme: cell.scheme }))}
+                  onChange={(text) => onLine(section.id, line.id, text)}
+                  onBlur={onFlush}
+                />
                 <label className="adlib">
                   Beat 4 ad-lib
                   <input
@@ -533,22 +580,45 @@ function Studio({
   );
 }
 
-function HighlightedLine({ text, words }: { text: string; words: Array<{ word: string; scheme: string }> }) {
+function LyricField({
+  text,
+  label,
+  words,
+  onChange,
+  onBlur,
+}: {
+  text: string;
+  label: string;
+  words: Array<{ word: string; scheme: string }>;
+  onChange: (text: string) => void;
+  onBlur: () => void;
+}) {
   const parts = text.split(/(\s+)/);
   return (
-    <p className="lyric-read">
-      {parts.map((part, index) => {
-        const bare = part.toLowerCase().replace(/[^a-z']/g, "");
-        const hit = words.find((word) => word.word === bare);
-        if (!hit) return <span key={`${part}-${index}`}>{part}</span>;
-        const color = schemeColor(hit.scheme);
-        return (
-          <span key={`${part}-${index}`} className="rhyme-word" style={{ background: color.bg, color: color.ink }}>
-            {part}
-          </span>
-        );
-      })}
-    </p>
+    <div className="lyric-field">
+      <pre className="lyric-highlight" aria-hidden="true">
+        {parts.map((part, index) => {
+          const bare = part.toLowerCase().replace(/[^a-z']/g, "");
+          const hit = words.find((word) => word.word === bare);
+          if (!hit) return <span key={`${part}-${index}`}>{part}</span>;
+          const color = schemeColor(hit.scheme);
+          return (
+            <span key={`${part}-${index}`} className="rhyme-word" style={{ background: color.bg, color: color.ink }}>
+              {part}
+            </span>
+          );
+        })}
+        {text.endsWith("\n") ? "\n" : null}
+      </pre>
+      <textarea
+        className="lyric"
+        rows={2}
+        aria-label={label}
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+      />
+    </div>
   );
 }
 

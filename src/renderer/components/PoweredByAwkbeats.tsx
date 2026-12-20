@@ -8,6 +8,8 @@ export function PoweredByAwkbeats({ variant = "chrome" }: { variant?: "chrome" |
     <a
       className={watermark ? "powered-by is-watermark" : "powered-by"}
       href={AWKBEATS_URL}
+      target="_blank"
+      rel="noopener noreferrer"
       aria-label="Powered by AWKbeats"
       onClick={(event) => {
         const opener = window.barstencil?.links?.openExternal;

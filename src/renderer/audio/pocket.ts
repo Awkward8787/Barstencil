@@ -20,6 +20,8 @@ export interface PocketEngine {
   stop: () => void;
   playChord: (symbol: string) => Promise<void>;
   playing: () => boolean;
+  setOptions: (options: Partial<PocketOptions>) => void;
+  now: () => number;
 }
 
 export function createPocket(): PocketEngine {
@@ -28,6 +30,8 @@ export function createPocket(): PocketEngine {
   let next = 0;
   let step = 0;
   let active = false;
+  let generation = 0;
+  let hatBuffer: AudioBuffer | null = null;
   let options: PocketOptions = { bpm: 120, density: "sparse", bass: "backbeat", key: "C minor" };
 
   function audio(): AudioContext {
@@ -49,8 +53,8 @@ export function createPocket(): PocketEngine {
     osc.stop(time + 0.05);
   }
 
-  function hat(time: number): void {
-    const ctx = audio();
+  function noise(ctx: AudioContext): AudioBuffer {
+    if (hatBuffer && hatBuffer.sampleRate === ctx.sampleRate) return hatBuffer;
     const length = Math.max(1, Math.floor(ctx.sampleRate * 0.035));
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -58,8 +62,14 @@ export function createPocket(): PocketEngine {
       const fade = 1 - index / length;
       data[index] = (Math.random() * 2 - 1) * fade;
     }
+    hatBuffer = buffer;
+    return buffer;
+  }
+
+  function hat(time: number): void {
+    const ctx = audio();
     const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = noise(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = "highpass";
     filter.frequency.value = 6500;
@@ -107,14 +117,21 @@ export function createPocket(): PocketEngine {
 
   return {
     playing: () => active,
+    now: () => audio().currentTime,
+    setOptions: (nextOptions) => {
+      options = { ...options, ...nextOptions };
+    },
     stop: () => {
+      generation += 1;
       active = false;
       window.clearTimeout(timer);
     },
     toggle: async (nextOptions) => {
+      const turn = ++generation;
       options = nextOptions;
       const ctx = audio();
       if (ctx.state === "suspended") await ctx.resume();
+      if (turn !== generation) return false;
       if (active) {
         active = false;
         window.clearTimeout(timer);
@@ -146,3 +163,5 @@ export function createPocket(): PocketEngine {
     },
   };
 }
+
+export const pocket = createPocket();

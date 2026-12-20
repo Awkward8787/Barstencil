@@ -121,7 +121,7 @@ export interface ProductionNotes {
 }
 
 export interface LintIssue {
-  code: "cliche" | "abstract" | "vocabulary" | "distinctive" | "dialect";
+  code: "cliche" | "abstract" | "vocabulary" | "distinctive" | "dialect" | "grammar" | "repeat" | "meta" | "soup" | "slogan";
   severity: "error" | "warning";
   message: string;
   lineIndex: number | null;
